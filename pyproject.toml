@@ -1,0 +1,16 @@
+[project]
+name = "mod-proj"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "pympdata>=1.7.3",
+]
+
+[dependency-groups]
+dev = [
+    "nbstripout>=0.9.2",
+]
