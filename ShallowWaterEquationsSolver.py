@@ -5,8 +5,11 @@ import numba as nb
 
 class ShallowWaterEquationsSolver():
 
-    def __init__(self, *, h_initial: np.ndarray, options: pmpd.Options,
+    def __init__(self, *,
+                 h_initial: np.ndarray,
+                 options: pmpd.Options,
                  params: dict):
+
         grid_shape = h_initial.shape
         stepper = pmpd.Stepper(options=options, grid=grid_shape)
 
@@ -17,9 +20,11 @@ class ShallowWaterEquationsSolver():
         self.dt = params["dt"]
         self.cell_size = params["cell_size"]
         self.dt_over_dxy = [self.dt/d for d in self.cell_size]
+        self.g = 9.81
 
         fluid_height = pmpd.ScalarField(h_initial, **kwargs)
-        hu = [pmpd.ScalarField(np.zeros(grid_shape), **kwargs)]*2
+        hu = [pmpd.ScalarField(np.zeros(grid_shape), **kwargs)
+              for _ in range(2)]
 
         self.advector = pmpd.VectorField((
             np.zeros((grid_shape[0] + 1, grid_shape[1])),
@@ -30,21 +35,21 @@ class ShallowWaterEquationsSolver():
             "h": pmpd.Solver(stepper, fluid_height, self.advector),
             "hu": [pmpd.Solver(stepper, px, self.advector) for px in hu]}
 
-    def __getitem__(self, key):
-        return self.solvers[key].advectee.get()
+    def get_momentum(self, dim):
+        return self.solvers["hu"][dim].advectee.get()
 
-    def _forwardEuler(self, *, axis, g_times_dt_over_dxy):
-        for dim in range(2):
-            advectee = self.solvers["hu"][dim].advectee.get()
-            advectee[:] -= .5*g_times_dt_over_dxy*self['h'] *\
-                np.gradient(self['h'], axis=dim)
+    @property
+    def h(self):
+        return self.solvers["h"].advectee.get()
+
+    def _forwardEulerMomentum(self, *, momentum, force, dt):
+        momentum += dt*force
 
     def _update_courant_numbers(self, *, axis, mask, dt_over_dxy):
         velocity = np.where(mask, np.nan, 0.)
 
-        momentum = self.solvers["hu"][axis].advectee.get()
-
-        np.divide(momentum, self['h'], where=mask, out=velocity)
+        momentum = self.get_momentum(axis)
+        np.divide(momentum, self.h, where=mask, out=velocity)
 
         all = slice(None, None)
         all_but_last = slice(None, -1)
@@ -54,27 +59,35 @@ class ShallowWaterEquationsSolver():
             (all_but_last, all),
             (all, all_but_last),
         )[axis]] + np.diff(velocity, axis=axis) / 2
+
         courant_number = self.advector.get_component(axis)[(
             (all_but_first_and_last, all),
             (all, all_but_first_and_last)
         )[axis]]
-        courant_number[:] = velocity_at_cell_boundaries * dt_over_dxy[axis]
+        courant_number[:] = velocity_at_cell_boundaries*dt_over_dxy[axis]
         assert np.amax(np.abs(courant_number)) <= 1
 
+    def _get_rhs_component(self, dim):
+        return -self.g*self.h/self.cell_size[dim]*np.gradient(self.h, axis=dim)
+
     def advance(self, eps: float = 1e-7):
-        mask = self['h'] > eps
-        g = 9.81
+        mask = self.h > eps
 
         for dim in range(2):
             self._update_courant_numbers(axis=dim, mask=mask,
                                          dt_over_dxy=self.dt_over_dxy)
 
         self.solvers["h"].advance(n_steps=1)
-        for dim in range(2):
-            self._forwardEuler(axis=dim,
-                               g_times_dt_over_dxy=g*self.dt_over_dxy[dim])
-            self.solvers['hu'][dim].advance(n_steps=1)
-            self._forwardEuler(axis=dim,
-                               g_times_dt_over_dxy=g*self.dt_over_dxy[dim])
 
-        return self.solvers["h"].advectee.get()
+        for dim in range(2):
+
+            force = self._get_rhs_component(dim)
+            self._forwardEulerMomentum(momentum=self.get_momentum(dim),
+                                       force=force, dt=0.5*self.dt)
+
+            self.solvers['hu'][dim].advance(n_steps=1)
+
+            force = self._get_rhs_component(dim)
+            self._forwardEulerMomentum(momentum=self.get_momentum(dim),
+                                       force=force, dt=0.5*self.dt)
+        return self.h

@@ -13,3 +13,7 @@ wheels/
 #uv stuff
 uv.lock
 .python-version
+
+#simulations output
+*.gif
+*.png
