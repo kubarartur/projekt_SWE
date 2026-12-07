@@ -8,7 +8,8 @@ class ShallowWaterEquationsSolver():
     def __init__(self, *,
                  h_initial: np.ndarray,
                  options: pmpd.Options,
-                 params: dict):
+                 params: dict,
+                 u_initial: list(np.ndarray, np.ndaray)):
 
         grid_shape = h_initial.shape
         stepper = pmpd.Stepper(options=options, grid=grid_shape)
@@ -24,8 +25,8 @@ class ShallowWaterEquationsSolver():
         self.g = 9.81
 
         fluid_height = pmpd.ScalarField(h_initial, **kwargs)
-        hu = [pmpd.ScalarField(np.zeros(grid_shape), **kwargs)
-              for _ in range(2)]
+        hu = [pmpd.ScalarField(field*h_initial, **kwargs)
+              for field in u_initial]
 
         self.advector = pmpd.VectorField((
             np.zeros((grid_shape[0] + 1, grid_shape[1])),
