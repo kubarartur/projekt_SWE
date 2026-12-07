@@ -94,8 +94,18 @@ class ShallowWaterEquationsSolver():
 
         assert np.amax(np.abs(courant_number)) <= 1
 
-    def _account_obstackle(self):
-        self.h[self.obstackle.boundary] = self.h[obstackle.boundary_neigh]
+    def _assign_obstackle_ghost_h(self):
+
+        odd = np.arange(1, 2*self.obstackle.n_corners, 2, dtype=np.uint8)
+        even = np.arange(0, 2*self.obstackle.n_corners, 2, dtype=np.uint8)
+
+        self.h[self.obstackle.corners] =\
+            (self.h[self.obstackle.corner_active_neigh][odd] +
+             self.h[self.obstackle.corner_active_neigh][even])/2
+
+        self.h[self.obstackle.walls] = self.h[self.obstackle.wall_active_neigh]
+
+        self.h[self.obstackle.interior] = self.H0
 
     def _get_rhs_component(self, dim):
         diff = (np.roll(self.h, -1, axis=dim) - np.roll(self.h, 1, axis=dim))
@@ -108,7 +118,7 @@ class ShallowWaterEquationsSolver():
         for dim in range(2):
             self._update_courant_numbers(axis=dim, mask=mask,
                                          dt_over_dxy=self.dt_over_dxy)
-            self._account_obstackle()
+            self._assign_obnstackle_ghost_h()
 
         self.solvers["h"].advance(n_steps=1)
 

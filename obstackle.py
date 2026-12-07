@@ -14,6 +14,14 @@ class Obstackle():
     def boundary(self):
         return None
 
+    @property
+    def n_corners(self):
+        return None
+
+    @property
+    def n_walls(self):
+        return None
+
 
 class Rectangle():
 
@@ -119,3 +127,11 @@ class Rectangle():
     @property
     def corner_active_neigh(self):
         return (self.corner_neigh_rows, self.corner_neigh_cols)
+
+    @property
+    def n_corners(self):
+        return 4
+
+    @property
+    def n_walls(self):
+        return 4
