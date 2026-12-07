@@ -14,7 +14,8 @@ class ShallowWaterEquationsSolver():
         stepper = pmpd.Stepper(options=options, grid=grid_shape)
 
         kwargs = {
-            'boundary_conditions': [pmpd.boundary_conditions.Periodic()] * 2,
+            'boundary_conditions': [pmpd.boundary_conditions.Periodic()
+                                    for _ in range(2)],
             'halo': options.n_halo,
         }
         self.dt = params["dt"]
@@ -55,20 +56,40 @@ class ShallowWaterEquationsSolver():
         all_but_last = slice(None, -1)
         all_but_first_and_last = slice(1, -1)
 
-        velocity_at_cell_boundaries = velocity[(
-            (all_but_last, all),
-            (all, all_but_last),
-        )[axis]] + np.diff(velocity, axis=axis) / 2
+        velocity_at_cell_boundaries = velocity[
+            (
+                (all_but_last, all),
+                (all, all_but_last)
+            )[axis]] + np.diff(velocity, axis=axis)/2
 
-        courant_number = self.advector.get_component(axis)[(
-            (all_but_first_and_last, all),
-            (all, all_but_first_and_last)
-        )[axis]]
-        courant_number[:] = velocity_at_cell_boundaries*dt_over_dxy[axis]
+        boundary_velocity = np.mean(velocity[
+            (
+                ((0, -1), all),
+                (all, (0, -1))
+            )[axis]], axis=axis)
+
+        courant_number = self.advector.get_component(axis)
+
+        courant_number[
+            (
+                (all_but_first_and_last, all),
+                (all, all_but_first_and_last)
+            )[axis]] = velocity_at_cell_boundaries*dt_over_dxy[axis]
+
+        first, last = (0, -1)
+        for indx in (first, last):
+            courant_number[
+                (
+                    (indx, all),
+                    (all, indx)
+                )[axis]] = boundary_velocity*dt_over_dxy[axis]
+
         assert np.amax(np.abs(courant_number)) <= 1
 
     def _get_rhs_component(self, dim):
-        return -self.g*self.h/self.cell_size[dim]*np.gradient(self.h, axis=dim)
+        diff = (np.roll(self.h, -1, axis=dim) - np.roll(self.h, 1, axis=dim))
+
+        return -0.5*self.g*self.h/self.cell_size[dim]*diff
 
     def advance(self, eps: float = 1e-7):
         mask = self.h > eps
@@ -80,11 +101,9 @@ class ShallowWaterEquationsSolver():
         self.solvers["h"].advance(n_steps=1)
 
         for dim in range(2):
-
             force = self._get_rhs_component(dim)
             self._forwardEulerMomentum(momentum=self.get_momentum(dim),
                                        force=force, dt=0.5*self.dt)
-
             self.solvers['hu'][dim].advance(n_steps=1)
 
             force = self._get_rhs_component(dim)
