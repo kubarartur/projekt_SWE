@@ -1,18 +1,22 @@
 import numpy as np
 import PyMPDATA as pmpd
-import numba as nb
+import numba.experimental as nbx
+import collections.abc as col
 
 import obstackle as obs
 
+Float2D = np.ndarray[tuple[int, int], np.dtype[np.float64]]
 
+
+@nbx.jitclass
 class ShallowWaterEquationsSolver():
 
     def __init__(self, *,
-                 h_initial: np.ndarray,
+                 h_initial: Float2D,
                  options: pmpd.Options,
                  params: dict,
-                 u_initial: list(np.ndarray, np.ndaray),
-                 obstackle: obs.Obstackle):
+                 u_initial: col.Iterable(Float2D),
+                 obstackle: obs.Obstacle):
 
         grid_shape = h_initial.shape
         stepper = pmpd.Stepper(options=options, grid=grid_shape)
@@ -55,10 +59,22 @@ class ShallowWaterEquationsSolver():
         momentum += dt*force
 
     def _update_courant_numbers(self, *, axis, mask, dt_over_dxy):
+        normal_dim = (["left", "right"], ["top", "bottom"])[axis]
+        parallel_dim = (["top", "bottom"], ["top", "bottom"])[axis]
+        corner_keys = ("bot_left", "top_left", "top_right", "bot_right")
+
         velocity = np.where(mask, np.nan, 0.)
 
         momentum = self.get_momentum(axis)
         np.divide(momentum, self.h, where=mask, out=velocity)
+        for key in normal_dim:
+            velocity[self.obstackle.boundary(key)] = 0
+        for key in parallel_dim:
+            velocity[self.obstackle.boundary(key)] =\
+                velocity[self.obstackle.active_neighbours(key)]
+
+        for key in corner_keys:
+            np.mean(velocity[self.obstackle.active_neighbours(key)])
 
         all = slice(None, None)
         all_but_last = slice(None, -1)
@@ -70,10 +86,7 @@ class ShallowWaterEquationsSolver():
                 (all, all_but_last)
             )[axis]] + np.diff(velocity, axis=axis)/2
 
-        velocity_at_cell_boundaries[self.obstackle.wall_active_neigh] = 0
-        velocity_at_cell_boundaries[self.obstackle.wall_active_neigh] = 0
-
-        boundary_velocity = np.mean(velocity[
+        box_boundary_velocity = np.mean(velocity[
             (
                 ((0, -1), all),
                 (all, (0, -1))
@@ -93,7 +106,7 @@ class ShallowWaterEquationsSolver():
                 (
                     (indx, all),
                     (all, indx)
-                )[axis]] = boundary_velocity*dt_over_dxy[axis]
+                )[axis]] = box_boundary_velocity*dt_over_dxy[axis]
 
         assert np.amax(np.abs(courant_number_component)) <= 1
 
@@ -102,25 +115,25 @@ class ShallowWaterEquationsSolver():
         self.h[self.obstackle.interior] = self.H0
 
         for key in ("left", "right", "top", "bottom"):
-            self.h[self.obstackle.boundary[key]] =\
-                self.h[self.obstackle.active_neigh[key]]
+            self.h[self.obstackle.boundary(key)] =\
+                self.h[self.obstackle.active_neighbours(key)]
 
         for key in ("top_left", "top_right", "bot_left", "bot_right"):
-            self.h[self.obstackle.boundary[key]] =\
-                np.mean(self.h[self.obstackle.active_neigh[key]])
+            self.h[self.obstackle.boundary(key)] =\
+                np.mean(self.h[self.obstackle.active_neighbours(key)])
 
     def _get_rhs_component(self, dim):
         diff = (np.roll(self.h, -1, axis=dim) - np.roll(self.h, 1, axis=dim))
 
         return -0.5*self.g*self.h/self.cell_size[dim]*diff
 
-    def advance(self, eps: float=1e-7):
+    def advance(self, eps: float = 1e-7):
         mask = self.h > eps
 
         for dim in range(2):
             self._update_courant_numbers(axis=dim, mask=mask,
                                          dt_over_dxy=self.dt_over_dxy)
-            self._assign_obnstackle_ghost_h()
+            self._assign_obstackle_ghost_h()
 
         self.solvers["h"].advance(n_steps=1)
 

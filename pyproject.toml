@@ -9,6 +9,7 @@ dependencies = [
     "matplotlib>=3.11.2",
     "open-atmos-jupyter-utils>=1.5.2",
     "pympdata>=1.7.3",
+    "tqdm>=4.70.1",
 ]
 
 [dependency-groups]
