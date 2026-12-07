@@ -2,6 +2,9 @@ import numpy as np
 import PyMPDATA as pmpd
 import numba as nb
 
+import obstackle as obs
+
+
 
 class ShallowWaterEquationsSolver():
 
@@ -9,7 +12,8 @@ class ShallowWaterEquationsSolver():
                  h_initial: np.ndarray,
                  options: pmpd.Options,
                  params: dict,
-                 u_initial: list(np.ndarray, np.ndaray)):
+                 u_initial: list(np.ndarray, np.ndaray),
+                 obstackle: obs.Obstackle):
 
         grid_shape = h_initial.shape
         stepper = pmpd.Stepper(options=options, grid=grid_shape)
@@ -23,6 +27,8 @@ class ShallowWaterEquationsSolver():
         self.cell_size = params["cell_size"]
         self.dt_over_dxy = [self.dt/d for d in self.cell_size]
         self.g = 9.81
+
+        h_initial[obstackle.interior] = params["H_0"]
 
         fluid_height = pmpd.ScalarField(h_initial, **kwargs)
         hu = [pmpd.ScalarField(field*h_initial, **kwargs)
