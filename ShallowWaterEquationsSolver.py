@@ -70,15 +70,18 @@ class ShallowWaterEquationsSolver():
                 (all, all_but_last)
             )[axis]] + np.diff(velocity, axis=axis)/2
 
+        velocity_at_cell_boundaries[self.obstackle.wall_active_neigh] = 0
+        velocity_at_cell_boundaries[self.obstackle.wall_active_neigh] = 0
+
         boundary_velocity = np.mean(velocity[
             (
                 ((0, -1), all),
                 (all, (0, -1))
             )[axis]], axis=axis)
 
-        courant_number = self.advector.get_component(axis)
+        courant_number_component = self.advector.get_component(axis)
 
-        courant_number[
+        courant_number_component[
             (
                 (all_but_first_and_last, all),
                 (all, all_but_first_and_last)
@@ -86,33 +89,32 @@ class ShallowWaterEquationsSolver():
 
         first, last = (0, -1)
         for indx in (first, last):
-            courant_number[
+            courant_number_component[
                 (
                     (indx, all),
                     (all, indx)
                 )[axis]] = boundary_velocity*dt_over_dxy[axis]
 
-        assert np.amax(np.abs(courant_number)) <= 1
+        assert np.amax(np.abs(courant_number_component)) <= 1
 
     def _assign_obstackle_ghost_h(self):
 
-        odd = np.arange(1, 2*self.obstackle.n_corners, 2, dtype=np.uint8)
-        even = np.arange(0, 2*self.obstackle.n_corners, 2, dtype=np.uint8)
-
-        self.h[self.obstackle.corners] =\
-            (self.h[self.obstackle.corner_active_neigh][odd] +
-             self.h[self.obstackle.corner_active_neigh][even])/2
-
-        self.h[self.obstackle.walls] = self.h[self.obstackle.wall_active_neigh]
-
         self.h[self.obstackle.interior] = self.H0
+
+        for key in ("left", "right", "top", "bottom"):
+            self.h[self.obstackle.boundary[key]] =\
+                self.h[self.obstackle.active_neigh[key]]
+
+        for key in ("top_left", "top_right", "bot_left", "bot_right"):
+            self.h[self.obstackle.boundary[key]] =\
+                np.mean(self.h[self.obstackle.active_neigh[key]])
 
     def _get_rhs_component(self, dim):
         diff = (np.roll(self.h, -1, axis=dim) - np.roll(self.h, 1, axis=dim))
 
         return -0.5*self.g*self.h/self.cell_size[dim]*diff
 
-    def advance(self, eps: float = 1e-7):
+    def advance(self, eps: float=1e-7):
         mask = self.h > eps
 
         for dim in range(2):

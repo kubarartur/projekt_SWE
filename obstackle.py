@@ -38,27 +38,30 @@ class Rectangle():
             [x1, y0]
         ])
 
+        self.boundary_rows = dict({})
+        self.boundary_cols = dict({})
+        self.neigh_rows = dict({})
+        self.neigh_cols = dict({})
+
         self.__make_walls_and_wall_neighbours()
         self.__make_corners_and_corner_neighbours()
 
     def __make_walls_and_wall_neighbours(self):
-        wallsx = []
-        wallsy = []
-        wall_neighsx = []
-        wall_neighsy = []
-
         left, right, up, down = ((-1, 0), (1, 0), (0, 1), (0, -1))
         this_corner_indices = np.array([0, 1, 2, 3], dtype=np.uint8)
         next_corner_indices = np.array([1, 2, 3, 0], dtype=np.uint8)
 
         wall_neigh_dirs = (left, up, right, down)
+        wall_types = ("left", "top", "right", "bottom")
         but_corners = slice(1, -1)
 
         X = 0
         Y = 1
-        for this, new, direction in zip(self._corners[this_corner_indices],
-                                        self._corners[next_corner_indices],
-                                        wall_neigh_dirs):
+        for this, new, direction, wall_type\
+                in zip(self._corners[this_corner_indices],
+                       self._corners[next_corner_indices],
+                       wall_neigh_dirs,
+                       wall_types):
 
             axis = np.argmax(
                 (abs(this[X] - new[X]),
@@ -69,49 +72,53 @@ class Rectangle():
                     abs(this[Y] - new[Y]))
                    )[axis] + 1
 
-            wallx =\
+            self.boundary_rows[wall_type] =\
                 np.linspace(this[X], new[X], num, dtype=np.uint8)[but_corners]
-            wally =\
+            self.boundary_cols[wall_type] =\
                 np.linspace(this[Y], new[Y], num, dtype=np.uint8)[but_corners]
 
-            wall_neighx = wallx.astype(np.int32) + direction[X]
-            wall_neighy = wally.astype(np.int32) + direction[Y]
+            self.neigh_rows[wall_type] =\
+                self.boundary_rows[wall_type].astype(np.int32) + direction[X]
 
-            wallsx.append(wallx)
-            wallsy.append(wally)
-            wall_neighsx.append(wall_neighx)
-            wall_neighsy.append(wall_neighy)
-
-        self.wall_rows = np.concatenate(wallsx, 0)
-        self.wall_cols = np.concatenate(wallsy, 0)
-
-        self.wall_neigh_rows = np.concatenate(wall_neighsx, 0)
-        self.wall_neigh_cols = np.concatenate(wall_neighsy, 0)
+            self.neigh_cols[wall_type] =\
+                self.boundary_cols[wall_type].astype(np.int32) + direction[Y]
 
     def __make_corners_and_corner_neighbours(self):
         X = 0
         Y = 1
-        self.corner_rows = np.array([corner[X] for corner in self._corners])
-        self.corner_cols = np.array([corner[Y] for corner in self._corners])
 
-        xincrements = np.array([-1, -1, 1, 1])
-        yincrements = np.array([-1, 1, 1, -1])
-        self.corner_neigh_rows = np.concatenate([
-            self.corner_rows,
-            self.corner_rows + xincrements
-        ])
-        self.corner_neigh_cols = np.concatenate([
-            self.corner_cols + yincrements,
-            self.corner_cols
-        ])
+        corner_types = [
+            "bot_left",
+            "top_left",
+            "top_right",
+            "bot_right"
+        ]
 
-    @property
-    def walls(self):
-        return (self.wall_rows, self.wall_cols)
+        neigh_increments = [
+            np.array(((-1, 0), (0, -1))),
+            np.array(((-1, 0), (0, 1))),
+            np.array(((1, 0), (0, 1))),
+            np.array(((1, 0), (0, -1)))
+        ]
+        for corner, corner_type, increment\
+                in zip(self._corners, corner_types, neigh_increments):
 
-    @property
-    def corners(self):
-        return (self.corner_rows, self.corner_cols)
+            self.boundary_rows[corner_type] = np.array(corner[X])
+
+            self.boundary_cols[corner_type] = np.array(corner[Y])
+
+            self.neigh_rows[corner_type] = np.array([
+                np.array(corner[X]) + increment[0][X],
+                np.array(corner[X]) + increment[1][X]
+            ])
+
+            self.neigh_cols[corner_type] = np.array([
+                np.array(corner[Y]) + increment[0][Y],
+                np.array(corner[Y]) + increment[1][Y]
+            ])
+
+    def boundary(self, key):
+        return (self.boundary_rows[key], self.boundary_cols[key])
 
     @property
     def interior(self):
@@ -120,13 +127,8 @@ class Rectangle():
         return (slice(self._corners[0][X], self._corners[2][X] + 1),
                 slice(self._corners[0][Y], self._corners[2][Y] + 1))
 
-    @property
-    def wall_active_neigh(self):
-        return (self.wall_neigh_rows, self.wall_neigh_cols)
-
-    @property
-    def corner_active_neigh(self):
-        return (self.corner_neigh_rows, self.corner_neigh_cols)
+    def active_neighbours(self, key):
+        return (self.neigh_rows[key], self.neigh_cols[key])
 
     @property
     def n_corners(self):
