@@ -23,13 +23,17 @@ class Rectangle():
 
         x0, y0 = bottom_left
         x1, y1 = top_right
-        self.corners = np.array([
+        self._corners = np.array([
             [x0, y0],
             [x0, y1],
             [x1, y1],
             [x1, y0]
         ])
 
+        self.__make_walls_and_wall_neighbours()
+        self.__make_corners_and_corner_neighbours()
+
+    def __make_walls_and_wall_neighbours(self):
         wallsx = []
         wallsy = []
         wall_neighsx = []
@@ -44,8 +48,8 @@ class Rectangle():
 
         X = 0
         Y = 1
-        for this, new, direction in zip(self.corners[this_corner_indices],
-                                        self.corners[next_corner_indices],
+        for this, new, direction in zip(self._corners[this_corner_indices],
+                                        self._corners[next_corner_indices],
                                         wall_neigh_dirs):
 
             axis = np.argmax(
@@ -76,17 +80,42 @@ class Rectangle():
         self.wall_neigh_rows = np.concatenate(wall_neighsx, 0)
         self.wall_neigh_cols = np.concatenate(wall_neighsy, 0)
 
+    def __make_corners_and_corner_neighbours(self):
+        X = 0
+        Y = 1
+        self.corner_rows = np.array([corner[X] for corner in self._corners])
+        self.corner_cols = np.array([corner[Y] for corner in self._corners])
+
+        xincrements = np.array([-1, -1, 1, 1])
+        yincrements = np.array([-1, 1, 1, -1])
+        self.corner_neigh_rows = np.concatenate([
+            self.corner_rows,
+            self.corner_rows + xincrements
+        ])
+        self.corner_neigh_cols = np.concatenate([
+            self.corner_cols + yincrements,
+            self.corner_cols
+        ])
+
     @property
     def walls(self):
         return (self.wall_rows, self.wall_cols)
 
     @property
+    def corners(self):
+        return (self.corner_rows, self.corner_cols)
+
+    @property
     def interior(self):
         X = 0
         Y = 1
-        return (slice(self.corners[0][X], self.corners[2][X] + 1),
-                slice(self.corners[0][Y], self.corners[2][Y] + 1))
+        return (slice(self._corners[0][X], self._corners[2][X] + 1),
+                slice(self._corners[0][Y], self._corners[2][Y] + 1))
 
     @property
     def wall_active_neigh(self):
         return (self.wall_neigh_rows, self.wall_neigh_cols)
+
+    @property
+    def corner_active_neigh(self):
+        return (self.corner_neigh_rows, self.corner_neigh_cols)
