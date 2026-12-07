@@ -5,7 +5,6 @@ import numba as nb
 import obstackle as obs
 
 
-
 class ShallowWaterEquationsSolver():
 
     def __init__(self, *,
@@ -27,8 +26,10 @@ class ShallowWaterEquationsSolver():
         self.cell_size = params["cell_size"]
         self.dt_over_dxy = [self.dt/d for d in self.cell_size]
         self.g = 9.81
+        self.obstackle = obstackle
+        self.H0 = params["H_0"]
 
-        h_initial[obstackle.interior] = params["H_0"]
+        h_initial[self.obstackle.interior] = params["H_0"]
 
         fluid_height = pmpd.ScalarField(h_initial, **kwargs)
         hu = [pmpd.ScalarField(field*h_initial, **kwargs)
@@ -93,6 +94,9 @@ class ShallowWaterEquationsSolver():
 
         assert np.amax(np.abs(courant_number)) <= 1
 
+    def _account_obstackle(self):
+        self.h[self.obstackle.boundary] = self.h[obstackle.boundary_neigh]
+
     def _get_rhs_component(self, dim):
         diff = (np.roll(self.h, -1, axis=dim) - np.roll(self.h, 1, axis=dim))
 
@@ -104,6 +108,7 @@ class ShallowWaterEquationsSolver():
         for dim in range(2):
             self._update_courant_numbers(axis=dim, mask=mask,
                                          dt_over_dxy=self.dt_over_dxy)
+            self._account_obstackle()
 
         self.solvers["h"].advance(n_steps=1)
 

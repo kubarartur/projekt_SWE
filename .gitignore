@@ -17,3 +17,4 @@ uv.lock
 #simulations output
 *.gif
 *.png
+*.pdf
